@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VibeCord</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { background: #313338; color: #dbdee1; height: 100vh; display: flex; overflow: hidden; }
+    
+    /* Боковая панель */
+    .sidebar { width: 240px; background: #2b2d31; display: flex; flex-direction: column; border-right: 1px solid #1f2023; }
+    .brand { padding: 16px; font-weight: 700; font-size: 16px; border-bottom: 1px solid #1f2023; color: #fff; }
+    .rooms { flex: 1; padding: 12px 8px; overflow-y: auto; }
+    .room-btn {
+      width: 100%; text-align: left; background: transparent; border: none; color: #949ba4;
+      padding: 8px 10px; border-radius: 6px; cursor: pointer; font-size: 15px; margin-bottom: 4px;
+    }
+    .room-btn:hover, .room-btn.active { background: #404249; color: #fff; }
+    .users-list { padding: 12px; border-top: 1px solid #1f2023; font-size: 13px; }
+    .users-title { text-transform: uppercase; font-size: 11px; font-weight: 700; color: #949ba4; margin-bottom: 8px; }
+    .user-item { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; color: #dbdee1; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #23a559; }
+
+    /* Панель управления внизу */
+    .controls { background: #232428; padding: 10px; display: flex; gap: 6px; flex-wrap: wrap; }
+    .ctrl-btn {
+      flex: 1; padding: 8px; border: none; border-radius: 6px; cursor: pointer;
+      background: #383a40; color: #fff; font-size: 13px; font-weight: 600;
+    }
+    .ctrl-btn:hover { background: #4e5058; }
+    .ctrl-btn.danger { background: #da373c; }
+    .ctrl-btn.active { background: #23a559; }
+
+    /* Основная зона */
+    .main { flex: 1; display: flex; flex-direction: column; }
+    .header { padding: 14px 20px; border-bottom: 1px solid #26272d; font-weight: 600; color: #fff; display: flex; justify-content: space-between; align-items: center; }
+    
+    /* Видео/Демка */
+    .videos { display: flex; gap: 10px; padding: 12px; flex-wrap: wrap; max-height: 45vh; overflow-y: auto; }
+    .video-box { position: relative; background: #1e1f22; border-radius: 8px; overflow: hidden; width: 320px; aspect-ratio: 16/9; display: none; }
+    .video-box.show { display: block; }
+    video { width: 100%; height: 100%; object-fit: cover; }
+    .video-label { position: absolute; bottom: 6px; left: 8px; background: rgba(0,0,0,0.6); padding: 2px 6px; border-radius: 4px; font-size: 12px; }
+
+    /* Чат */
+    .chat { flex: 1; padding: 16px 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+    .msg { line-height: 1.4; }
+    .msg-author { font-weight: 600; color: #fff; margin-right: 8px; }
+    .msg-time { font-size: 11px; color: #949ba4; }
+    .chat-input-wrap { padding: 12px 20px; }
+    .chat-input {
+      width: 100%; padding: 12px 16px; border-radius: 8px; border: none; outline: none;
+      background: #383a40; color: #fff; font-size: 15px;
+    }
+
+    /* Модалка входа */
+    .overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.75); display: flex; align-items: center; justify-content: center; z-index: 10;
+    }
+    .modal { background: #313338; padding: 28px; border-radius: 10px; width: 340px; text-align: center; }
+    .modal h2 { margin-bottom: 16px; color: #fff; }
+    .modal input { width: 100%; padding: 10px; border-radius: 6px; border: none; background: #1e1f22; color: #fff; margin-bottom: 14px; font-size: 15px; }
+    .modal button { width: 100%; padding: 10px; border-radius: 6px; border: none; background: #5865f2; color: #fff; font-weight: 600; cursor: pointer; font-size: 15px; }
+  </style>
+</head>
+<body>
+
+  <div class="overlay" id="loginOverlay">
+    <div class="modal">
+      <h2>Залетай в VibeCord</h2>
+      <input type="text" id="usernameInput" placeholder="Твой никнейм" maxlength="20" />
+      <button onclick="enterApp()">Войти</button>
+    </div>
+  </div>
+
+  <div class="sidebar">
+    <div class="brand">🎧 VibeCord</div>
+    <div class="rooms">
+      <button class="room-btn active" onclick="switchRoom('Общий')"># Общий</button>
+      <button class="room-btn" onclick="switchRoom('Игровая')">🔊 Игровая</button>
+      <button class="room-btn" onclick="switchRoom('Чилл')">🔊 Чилл</button>
+    </div>
+    <div class="users-list">
+      <div class="users-title">В комнате</div>
+      <div id="usersContainer"></div>
+    </div>
+    <div class="controls">
+      <button class="ctrl-btn" id="micBtn" onclick="toggleMic()">🎤 Микро</button>
+      <button class="ctrl-btn" id="screenBtn" onclick="toggleScreen()">🖥 Демка</button>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="header">
+      <span id="roomTitle"># Общий</span>
+    </div>
+    <div class="videos" id="videosContainer"></div>
+    <div class="chat" id="chatContainer"></div>
+    <div class="chat-input-wrap">
+      <input type="text" class="chat-input" id="chatInput" placeholder="Написать сообщение..." onkeydown="sendChat(event)" />
+    </div>
+  </div>
+
+  <script>
+    let ws;
+    let myId = null;
+    let username = '';
+    let currentRoom = 'Общий';
+    let localStream = null;
+    let isMicMuted = false;
+    let peers = {}; // targetId -> RTCPeerConnection
+    const rtcConfig = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
+
+    async function enterApp() {
+      const input = document.getElementById('usernameInput').value.trim();
+      username = input || 'Anon_' + Math.floor(Math.random() * 1000);
+      document.getElementById('loginOverlay').style.display = 'none';
+
+      try {
+        localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      } catch {
+        alert('Микрофон не найден или доступ запрещён. Можно сидеть в чате.');
+      }
+
+      const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      ws = new WebSocket(`${protocol}//${location.host}`);
+
+      ws.onmessage = async (event) => {
+        const msg = JSON.parse(event.data);
+
+        if (msg.type === 'init') {
+          myId = msg.id;
+          joinRoom(currentRoom);
+        }
+
+        if (msg.type === 'room-users') {
+          renderUsers(msg.users);
+        }
+
+        if (msg.type === 'chat') {
+          appendChat(msg.username, msg.text, msg.time);
+        }
+
+        if (msg.type === 'user-joined') {
+          createOffer(msg.id, msg.username);
+        }
+
+        if (msg.type === 'user-left') {
+          closePeer(msg.id);
+        }
+
+        if (msg.type === 'offer') {
+          await handleOffer(msg);
+        }
+
+        if (msg.type === 'answer') {
+          const pc = peers[msg.sender];
+          if (pc) await pc.setRemoteDescription(new RTCSessionDescription(msg.answer));
+        }
+
+        if (msg.type === 'ice-candidate') {
+          const pc = peers[msg.sender];
+          if (pc && msg.candidate) await pc.addIceCandidate(new RTCIceCandidate(msg.candidate));
+        }
+      };
+    }
+
+    function joinRoom(room) {
+      currentRoom = room;
+      document.getElementById('roomTitle').textContent = `# ${room}`;
+      document.getElementById('chatContainer').innerHTML = '';
+      // Сбрасываем старые соединения
+      Object.keys(peers).forEach(closePeer);
+      ws.send(JSON.stringify({ type: 'join', room, username }));
+    }
+
+    function switchRoom(room) {
+      document.querySelectorAll('.room-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.textContent.includes(room));
+      });
+      joinRoom(room);
+    }
+
+    function renderUsers(users) {
+      const container = document.getElementById('usersContainer');
+      container.innerHTML = users.map(u => `
+        <div class="user-item"><span class="dot"></span>${u.username} ${u.id === myId ? '(ты)' : ''}</div>
+      `).join('');
+    }
+
+    function sendChat(e) {
+      if (e.key === 'Enter') {
+        const input = document.getElementById('chatInput');
+        const text = input.value.trim();
+        if (text && ws) {
+          ws.send(JSON.stringify({ type: 'chat', text }));
+          input.value = '';
+        }
+      }
+    }
+
+    function appendChat(author, text, time) {
+      const chat = document.getElementById('chatContainer');
+      const div = document.createElement('div');
+      div.className = 'msg';
+      div.innerHTML = `<span class="msg-author">${author}</span><span class="msg-time">${time}</span><div>${text}</div>`;
+      chat.appendChild(div);
+      chat.scrollTop = chat.scrollHeight;
+    }
+
+    function createPeerConnection(targetId, targetName) {
+      const pc = new RTCPeerConnection(rtcConfig);
+      peers[targetId] = pc;
+
+      if (localStream) {
+        localStream.getTracks().forEach(track => pc.addTrack(track, localStream));
+      }
+
+      pc.onicecandidate = (e) => {
+        if (e.candidate) {
+          ws.send(JSON.stringify({ type: 'ice-candidate', target: targetId, candidate: e.candidate }));
+        }
+      };
+
+      pc.ontrack = (e) => {
+        let box = document.getElementById(`video-${targetId}`);
+        if (!box) {
+          box = document.createElement('div');
+          box.className = 'video-box';
+          box.id = `video-${targetId}`;
+          box.innerHTML = `<video autoplay playsinline></video><div class="video-label">${targetName || 'Участник'}</div>`;
+          document.getElementById('videosContainer').appendChild(box);
+        }
+        const video = box.querySelector('video');
+        video.srcObject = e.streams[0];
+        if (e.track.kind === 'video') box.classList.add('show');
+      };
+
+      return pc;
+    }
+
+    async function createOffer(targetId, targetName) {
+      const pc = createPeerConnection(targetId, targetName);
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      ws.send(JSON.stringify({ type: 'offer', target: targetId, offer }));
+    }
+
+    async function handleOffer(msg) {
+      const pc = createPeerConnection(msg.sender, msg.senderName);
+      await pc.setRemoteDescription(new RTCSessionDescription(msg.offer));
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      ws.send(JSON.stringify({ type: 'answer', target: msg.sender, answer }));
+    }
+
+    function closePeer(id) {
+      if (peers[id]) {
+        peers[id].close();
+        delete peers[id];
+      }
+      const box = document.getElementById(`video-${id}`);
+      if (box) box.remove();
+    }
+
+    function toggleMic() {
+      if (!localStream) return;
+      isMicMuted = !isMicMuted;
+      localStream.getAudioTracks().forEach(t => t.enabled = !isMicMuted);
+      const btn = document.getElementById('micBtn');
+      btn.textContent = isMicMuted ? '🔇 Замучен' : '🎤 Микро';
+      btn.classList.toggle('danger', isMicMuted);
+    }
+
+    async function toggleScreen() {
+      try {
+        const screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+        const screenTrack = screenStream.getVideoTracks()[0];
+
+        Object.values(peers).forEach(pc => {
+          const sender = pc.getSenders().find(s => s.track && s.track.kind === 'video');
+          if (sender) sender.replaceTrack(screenTrack);
+          else pc.addTrack(screenTrack, screenStream);
+        });
+
+        screenTrack.onended = () => {
+          document.getElementById('screenBtn').classList.remove('active');
+        };
+        document.getElementById('screenBtn').classList.add('active');
+      } catch (err) {
+        console.log('Демка отменена');
+      }
+    }
+  </script>
+</body>
+</html>
